@@ -1,0 +1,63 @@
+using System;
+using System.Data;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    /// <summary>Main navigation screen with summary counts.</summary>
+    public class frmDashboard : Form
+    {
+        private Label lblEmp, lblDept, lblDesig, lblPay;
+
+        public frmDashboard()
+        {
+            Text = "Payroll Management System - Dashboard";
+            Size = new Size(640, 420);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            Controls.Add(new Label { Text = "Payroll Management System", Font = new Font("Segoe UI", 18, FontStyle.Bold),
+                                     Left = 20, Top = 15, Width = 580, Height = 40 });
+
+            lblEmp = Card("Employees", 20, 70);
+            lblDept = Card("Departments", 170, 70);
+            lblDesig = Card("Designations", 320, 70);
+            lblPay = Card("Payrolls", 470, 70);
+
+            Ui.Button(this, "Departments", 20, 200, (s, e) => Open(new frmDepartment()));
+            Ui.Button(this, "Designations", 130, 200, (s, e) => Open(new frmDesignation()));
+            Ui.Button(this, "Employees", 240, 200, (s, e) => Open(new frmEmployee()));
+            Ui.Button(this, "Payroll", 350, 200, (s, e) => Open(new frmPayroll()));
+            Ui.Button(this, "Exit", 460, 200, (s, e) => Close());
+
+            Load += (s, e) => LoadCounts();
+        }
+
+        private Label Card(string title, int x, int y)
+        {
+            var panel = new Panel { Left = x, Top = y, Width = 135, Height = 100, BackColor = Color.AliceBlue, BorderStyle = BorderStyle.FixedSingle };
+            panel.Controls.Add(new Label { Text = title, Left = 5, Top = 8, Width = 120 });
+            var v = new Label { Text = "0", Font = new Font("Segoe UI", 24, FontStyle.Bold), Left = 5, Top = 35, Width = 120, Height = 50 };
+            panel.Controls.Add(v);
+            Controls.Add(panel);
+            return v;
+        }
+
+        private void Open(Form f)
+        {
+            f.ShowDialog();   // modal; counts refresh when it closes
+            LoadCounts();
+        }
+
+        private void LoadCounts()
+        {
+            DataTable dt = Db.GetData("sp_GetDashboardCounts");
+            if (dt.Rows.Count == 0) return;
+            DataRow r = dt.Rows[0];
+            lblEmp.Text = r["TotalEmployees"].ToString();
+            lblDept.Text = r["TotalDepartments"].ToString();
+            lblDesig.Text = r["TotalDesignations"].ToString();
+            lblPay.Text = r["TotalPayrolls"].ToString();
+        }
+    }
+}

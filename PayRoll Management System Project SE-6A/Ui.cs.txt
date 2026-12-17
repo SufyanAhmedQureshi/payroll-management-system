@@ -1,0 +1,63 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    /// <summary>Small helpers so the forms stay short and readable.</summary>
+    public static class Ui
+    {
+        public static void Label(Control p, string text, int x, int y)
+        {
+            p.Controls.Add(new Label { Text = text, Left = x, Top = y + 3, Width = 110 });
+        }
+
+        public static TextBox Text(Control p, string label, int y, int x = 20)
+        {
+            Label(p, label, x, y);
+            var t = new TextBox { Left = x + 115, Top = y, Width = 200 };
+            p.Controls.Add(t);
+            return t;
+        }
+
+        public static ComboBox Combo(Control p, string label, int y, int x = 20)
+        {
+            Label(p, label, x, y);
+            var c = new ComboBox { Left = x + 115, Top = y, Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
+            p.Controls.Add(c);
+            return c;
+        }
+
+        public static Button Button(Control p, string text, int x, int y, EventHandler click)
+        {
+            var b = new Button { Text = text, Left = x, Top = y, Width = 90, Height = 30,
+                                 BackColor = Color.SteelBlue, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            b.Click += click;
+            p.Controls.Add(b);
+            return b;
+        }
+
+        public static DataGridView Grid(Form f, int top)
+        {
+            var g = new DataGridView
+            {
+                Left = 20, Top = top, Width = f.ClientSize.Width - 40, Height = f.ClientSize.Height - top - 20,
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+                ReadOnly = true, AllowUserToAddRows = false, MultiSelect = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
+            };
+            f.Controls.Add(g);
+            return g;
+        }
+
+        public static bool ConfirmDelete()
+        {
+            return MessageBox.Show("Are you sure you want to delete this record?", "Confirm Delete",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+        }
+
+        public static void Info(string m) { MessageBox.Show(m, "Success", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        public static void Warn(string m) { MessageBox.Show(m, "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+}

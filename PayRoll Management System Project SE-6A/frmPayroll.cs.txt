@@ -1,0 +1,148 @@
+using System;
+using System.Data;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    public class frmPayroll : Form
+    {
+        private ComboBox cmbEmployee, cmbMonth;
+        private NumericUpDown numYear;
+        private TextBox txtBasic, txtAllow, txtDeduct, txtNet, txtSearch;
+        private DataGridView grid;
+        private int selectedId = 0;
+
+        public frmPayroll()
+        {
+            Text = "Payroll / Salary Management";
+            Size = new Size(900, 640);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            cmbEmployee = Ui.Combo(this, "Employee", 20);
+            cmbMonth = Ui.Combo(this, "Pay Month", 55);
+            for (int i = 1; i <= 12; i++) cmbMonth.Items.Add(i);
+            cmbMonth.SelectedIndex = DateTime.Today.Month - 1;
+            Ui.Label(this, "Pay Year", 20, 90);
+            numYear = new NumericUpDown { Left = 135, Top = 90, Width = 200, Minimum = 2000, Maximum = 2100, Value = DateTime.Today.Year };
+            Controls.Add(numYear);
+
+            txtBasic = Ui.Text(this, "Basic Salary", 20, 400);
+            txtAllow = Ui.Text(this, "Allowances", 55, 400);
+            txtDeduct = Ui.Text(this, "Deductions", 90, 400);
+            txtNet = Ui.Text(this, "Net Salary", 125, 400);
+            txtNet.ReadOnly = true;
+
+            // Net salary recalculates live as the user types
+            txtBasic.TextChanged += (s, e) => CalcNet();
+            txtAllow.TextChanged += (s, e) => CalcNet();
+            txtDeduct.TextChanged += (s, e) => CalcNet();
+            cmbEmployee.SelectedIndexChanged += (s, e) => AutoFillBasic();
+
+            Ui.Button(this, "Add", 20, 135, (s, e) => Save(true));
+            Ui.Button(this, "Update", 120, 135, (s, e) => Save(false));
+            Ui.Button(this, "Delete", 220, 135, (s, e) => Delete());
+            Ui.Button(this, "Clear", 320, 135, (s, e) => ClearForm());
+
+            txtSearch = new TextBox { Left = 20, Top = 180, Width = 200 };
+            Controls.Add(txtSearch);
+            Ui.Button(this, "Search", 230, 177, (s, e) => grid.DataSource = Db.GetData("sp_SearchPayroll", Db.P("@Keyword", txtSearch.Text.Trim())));
+            Ui.Button(this, "Show All", 330, 177, (s, e) => { txtSearch.Clear(); LoadData(); });
+
+            grid = Ui.Grid(this, 220);
+            grid.CellClick += Grid_CellClick;
+
+            LoadEmployees();
+            LoadData();
+        }
+
+        private void LoadEmployees()
+        {
+            cmbEmployee.DataSource = Db.GetData("sp_GetEmployeeDropdown");
+            cmbEmployee.DisplayMember = "FullName";
+            cmbEmployee.ValueMember = "EmployeeID";
+        }
+
+        private void LoadData()
+        {
+            grid.DataSource = Db.GetData("sp_GetPayroll");
+            if (grid.Columns.Contains("EmployeeID")) grid.Columns["EmployeeID"].Visible = false;
+        }
+
+        // Fill basic salary from the employee's designation
+        private void AutoFillBasic()
+        {
+            if (cmbEmployee.SelectedItem is DataRowView drv)
+                txtBasic.Text = Convert.ToDecimal(drv["BaseSalary"]).ToString("0.##");
+        }
+
+        private void CalcNet()
+        {
+            decimal b, a, d;
+            decimal.TryParse(txtBasic.Text, out b);
+            decimal.TryParse(txtAllow.Text, out a);
+            decimal.TryParse(txtDeduct.Text, out d);
+            txtNet.Text = (b + a - d).ToString("0.##");
+        }
+
+        private void ClearForm()
+        {
+            selectedId = 0; txtAllow.Text = "0"; txtDeduct.Text = "0";
+            if (cmbEmployee.Items.Count > 0) { cmbEmployee.SelectedIndex = 0; AutoFillBasic(); }
+        }
+
+        private void Grid_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = grid.Rows[e.RowIndex];
+            selectedId = Convert.ToInt32(row.Cells["PayrollID"].Value);
+            cmbEmployee.SelectedValue = Convert.ToInt32(row.Cells["EmployeeID"].Value);
+            cmbMonth.SelectedItem = Convert.ToInt32(row.Cells["PayMonth"].Value);
+            numYear.Value = Convert.ToInt32(row.Cells["PayYear"].Value);
+            txtBasic.Text = row.Cells["BasicSalary"].Value.ToString();
+            txtAllow.Text = row.Cells["Allowances"].Value.ToString();
+            txtDeduct.Text = row.Cells["Deductions"].Value.ToString();
+        }
+
+        private bool Valid(out decimal basic, out decimal allow, out decimal deduct)
+        {
+            basic = allow = deduct = 0;
+            if (cmbEmployee.SelectedValue == null) { Ui.Warn("Select an employee."); return false; }
+            if (cmbMonth.SelectedItem == null) { Ui.Warn("Select a pay month."); return false; }
+            if (!decimal.TryParse(txtBasic.Text, out basic) || basic < 0) { Ui.Warn("Enter a valid basic salary."); return false; }
+            if (!decimal.TryParse(txtAllow.Text, out allow) || allow < 0) { Ui.Warn("Enter valid allowances (0 or more)."); return false; }
+            if (!decimal.TryParse(txtDeduct.Text, out deduct) || deduct < 0) { Ui.Warn("Enter valid deductions (0 or more)."); return false; }
+            if (deduct > basic + allow) { Ui.Warn("Deductions cannot exceed basic salary plus allowances."); return false; }
+            return true;
+        }
+
+        private void Save(bool isNew)
+        {
+            if (!Valid(out decimal basic, out decimal allow, out decimal deduct)) return;
+            decimal net = basic + allow - deduct;
+            var ps = new System.Collections.Generic.List<System.Data.SqlClient.SqlParameter>
+            {
+                Db.P("@EmployeeID", cmbEmployee.SelectedValue), Db.P("@PayMonth", (int)cmbMonth.SelectedItem),
+                Db.P("@PayYear", (int)numYear.Value), Db.P("@BasicSalary", basic),
+                Db.P("@Allowances", allow), Db.P("@Deductions", deduct), Db.P("@NetSalary", net)
+            };
+            int r;
+            if (isNew) r = Db.ExecuteNonQuery("sp_InsertPayroll", ps.ToArray());
+            else
+            {
+                if (selectedId == 0) { Ui.Warn("Select a payroll record from the grid first."); return; }
+                ps.Add(Db.P("@PayrollID", selectedId));
+                r = Db.ExecuteNonQuery("sp_UpdatePayroll", ps.ToArray());
+            }
+            if (r > 0) { Ui.Info(isNew ? "Payroll saved." : "Payroll updated."); ClearForm(); LoadData(); }
+        }
+
+        private void Delete()
+        {
+            if (selectedId == 0) { Ui.Warn("Select a payroll record from the grid first."); return; }
+            if (!Ui.ConfirmDelete()) return;
+            if (Db.ExecuteNonQuery("sp_DeletePayroll", Db.P("@PayrollID", selectedId)) > 0)
+            { Ui.Info("Payroll deleted."); ClearForm(); LoadData(); }
+        }
+    }
+}

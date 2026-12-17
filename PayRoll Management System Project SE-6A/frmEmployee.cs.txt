@@ -1,0 +1,134 @@
+using System;
+using System.Drawing;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    public class frmEmployee : Form
+    {
+        private TextBox txtName, txtEmail, txtPhone, txtSearch;
+        private DateTimePicker dtpHire;
+        private ComboBox cmbDepartment, cmbDesignation;
+        private DataGridView grid;
+        private int selectedId = 0;
+
+        public frmEmployee()
+        {
+            Text = "Employee Management";
+            Size = new Size(900, 640);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            txtName = Ui.Text(this, "Full Name", 20);
+            txtEmail = Ui.Text(this, "Email", 55);
+            txtPhone = Ui.Text(this, "Phone", 90);
+
+            Ui.Label(this, "Hire Date", 400, 20);
+            dtpHire = new DateTimePicker { Left = 515, Top = 20, Width = 200, Format = DateTimePickerFormat.Short };
+            Controls.Add(dtpHire);
+            cmbDepartment = Ui.Combo(this, "Department", 55, 400);
+            cmbDesignation = Ui.Combo(this, "Designation", 90, 400);
+
+            Ui.Button(this, "Add", 20, 135, (s, e) => Save(true));
+            Ui.Button(this, "Update", 120, 135, (s, e) => Save(false));
+            Ui.Button(this, "Delete", 220, 135, (s, e) => Delete());
+            Ui.Button(this, "Clear", 320, 135, (s, e) => ClearForm());
+
+            txtSearch = new TextBox { Left = 20, Top = 180, Width = 200 };
+            Controls.Add(txtSearch);
+            Ui.Button(this, "Search", 230, 177, (s, e) => grid.DataSource = Db.GetData("sp_SearchEmployees", Db.P("@Keyword", txtSearch.Text.Trim())));
+            Ui.Button(this, "Show All", 330, 177, (s, e) => { txtSearch.Clear(); LoadData(); });
+
+            grid = Ui.Grid(this, 220);
+            grid.CellClick += Grid_CellClick;
+
+            LoadDepartments();
+            LoadDesignations();
+            LoadData();
+        }
+
+        private void LoadDepartments()
+        {
+            cmbDepartment.DataSource = Db.GetData("sp_GetDepartmentDropdown");
+            cmbDepartment.DisplayMember = "DeptName";
+            cmbDepartment.ValueMember = "DeptID";
+        }
+
+        private void LoadDesignations()
+        {
+            cmbDesignation.DataSource = Db.GetData("sp_GetDesignationDropdown");
+            cmbDesignation.DisplayMember = "Title";
+            cmbDesignation.ValueMember = "DesignationID";
+        }
+
+        private void LoadData()
+        {
+            grid.DataSource = Db.GetData("sp_GetEmployees");
+            // IDs are needed for selection but not for display
+            if (grid.Columns.Contains("DeptID")) grid.Columns["DeptID"].Visible = false;
+            if (grid.Columns.Contains("DesignationID")) grid.Columns["DesignationID"].Visible = false;
+        }
+
+        private void ClearForm()
+        {
+            txtName.Clear(); txtEmail.Clear(); txtPhone.Clear();
+            dtpHire.Value = DateTime.Today; selectedId = 0;
+            if (cmbDepartment.Items.Count > 0) cmbDepartment.SelectedIndex = 0;
+            if (cmbDesignation.Items.Count > 0) cmbDesignation.SelectedIndex = 0;
+        }
+
+        private void Grid_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = grid.Rows[e.RowIndex];
+            selectedId = Convert.ToInt32(row.Cells["EmployeeID"].Value);
+            txtName.Text = row.Cells["FullName"].Value.ToString();
+            txtEmail.Text = row.Cells["Email"].Value.ToString();
+            txtPhone.Text = row.Cells["Phone"].Value.ToString();
+            dtpHire.Value = Convert.ToDateTime(row.Cells["HireDate"].Value);
+            cmbDepartment.SelectedValue = Convert.ToInt32(row.Cells["DeptID"].Value);
+            cmbDesignation.SelectedValue = Convert.ToInt32(row.Cells["DesignationID"].Value);
+        }
+
+        private bool Valid()
+        {
+            if (string.IsNullOrWhiteSpace(txtName.Text)) { Ui.Warn("Full name is required."); return false; }
+            if (string.IsNullOrWhiteSpace(txtEmail.Text) || !Regex.IsMatch(txtEmail.Text.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            { Ui.Warn("Enter a valid email address."); return false; }
+            if (string.IsNullOrWhiteSpace(txtPhone.Text)) { Ui.Warn("Phone is required."); return false; }
+            if (cmbDepartment.SelectedValue == null) { Ui.Warn("Select a department (add one first if the list is empty)."); return false; }
+            if (cmbDesignation.SelectedValue == null) { Ui.Warn("Select a designation (add one first if the list is empty)."); return false; }
+            return true;
+        }
+
+        private void Save(bool isNew)
+        {
+            if (!Valid()) return;
+            var ps = new System.Data.SqlClient.SqlParameter[]
+            {
+                Db.P("@FullName", txtName.Text.Trim()), Db.P("@Email", txtEmail.Text.Trim()),
+                Db.P("@Phone", txtPhone.Text.Trim()), Db.P("@HireDate", dtpHire.Value.Date),
+                Db.P("@DeptID", cmbDepartment.SelectedValue), Db.P("@DesignationID", cmbDesignation.SelectedValue)
+            };
+            int r;
+            if (isNew) r = Db.ExecuteNonQuery("sp_InsertEmployee", ps);
+            else
+            {
+                if (selectedId == 0) { Ui.Warn("Select an employee from the grid first."); return; }
+                var withId = new System.Data.SqlClient.SqlParameter[ps.Length + 1];
+                ps.CopyTo(withId, 0);
+                withId[ps.Length] = Db.P("@EmployeeID", selectedId);
+                r = Db.ExecuteNonQuery("sp_UpdateEmployee", withId);
+            }
+            if (r > 0) { Ui.Info(isNew ? "Employee added." : "Employee updated."); ClearForm(); LoadData(); }
+        }
+
+        private void Delete()
+        {
+            if (selectedId == 0) { Ui.Warn("Select an employee from the grid first."); return; }
+            if (!Ui.ConfirmDelete()) return;
+            if (Db.ExecuteNonQuery("sp_DeleteEmployee", Db.P("@EmployeeID", selectedId)) > 0)
+            { Ui.Info("Employee deleted."); ClearForm(); LoadData(); }
+        }
+    }
+}

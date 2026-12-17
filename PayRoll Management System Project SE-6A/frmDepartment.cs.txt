@@ -1,0 +1,76 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    public class frmDepartment : Form
+    {
+        private TextBox txtName, txtSearch;
+        private DataGridView grid;
+        private int selectedId = 0;   // 0 = nothing selected
+
+        public frmDepartment()
+        {
+            Text = "Department Management";
+            Size = new Size(700, 520);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            txtName = Ui.Text(this, "Department Name", 20);
+            Ui.Button(this, "Add", 20, 60, (s, e) => AddDept());
+            Ui.Button(this, "Update", 120, 60, (s, e) => UpdateDept());
+            Ui.Button(this, "Delete", 220, 60, (s, e) => DeleteDept());
+            Ui.Button(this, "Clear", 320, 60, (s, e) => ClearForm());
+
+            txtSearch = new TextBox { Left = 20, Top = 105, Width = 200 };
+            Controls.Add(txtSearch);
+            Ui.Button(this, "Search", 230, 102, (s, e) => grid.DataSource = Db.GetData("sp_SearchDepartments", Db.P("@Keyword", txtSearch.Text.Trim())));
+            Ui.Button(this, "Show All", 330, 102, (s, e) => { txtSearch.Clear(); LoadData(); });
+
+            grid = Ui.Grid(this, 145);
+            grid.CellClick += Grid_CellClick;
+            LoadData();
+        }
+
+        private void LoadData() { grid.DataSource = Db.GetData("sp_GetDepartments"); }
+
+        private void ClearForm() { txtName.Clear(); selectedId = 0; }
+
+        private void Grid_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = grid.Rows[e.RowIndex];
+            selectedId = Convert.ToInt32(row.Cells["DeptID"].Value);
+            txtName.Text = row.Cells["DeptName"].Value.ToString();
+        }
+
+        private bool Valid()
+        {
+            if (string.IsNullOrWhiteSpace(txtName.Text)) { Ui.Warn("Department name is required."); return false; }
+            return true;
+        }
+
+        private void AddDept()
+        {
+            if (!Valid()) return;
+            if (Db.ExecuteNonQuery("sp_InsertDepartment", Db.P("@DeptName", txtName.Text.Trim())) > 0)
+            { Ui.Info("Department added."); ClearForm(); LoadData(); }
+        }
+
+        private void UpdateDept()
+        {
+            if (selectedId == 0) { Ui.Warn("Select a department from the grid first."); return; }
+            if (!Valid()) return;
+            if (Db.ExecuteNonQuery("sp_UpdateDepartment", Db.P("@DeptID", selectedId), Db.P("@DeptName", txtName.Text.Trim())) > 0)
+            { Ui.Info("Department updated."); ClearForm(); LoadData(); }
+        }
+
+        private void DeleteDept()
+        {
+            if (selectedId == 0) { Ui.Warn("Select a department from the grid first."); return; }
+            if (!Ui.ConfirmDelete()) return;
+            if (Db.ExecuteNonQuery("sp_DeleteDepartment", Db.P("@DeptID", selectedId)) > 0)
+            { Ui.Info("Department deleted."); ClearForm(); LoadData(); }
+        }
+    }
+}

@@ -1,0 +1,66 @@
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    /// <summary>Database helper: every call goes through a stored procedure.</summary>
+    public static class Db
+    {
+        // CHANGE Server / Database to match your machine.
+        private static readonly string connStr =
+            @"Server=(localdb)\MSSQLLocalDB;Database=PayrollManagementSystem;Integrated Security=True;TrustServerCertificate=True;";
+
+        /// <summary>Shortcut to build a parameter (null becomes DBNull).</summary>
+        public static SqlParameter P(string name, object value)
+        {
+            return new SqlParameter(name, value ?? DBNull.Value);
+        }
+
+        /// <summary>Runs a SELECT stored procedure and returns a DataTable.</summary>
+        public static DataTable GetData(string spName, params SqlParameter[] parameters)
+        {
+            DataTable dt = new DataTable();
+            try
+            {
+                using (SqlConnection con = new SqlConnection(connStr))
+                using (SqlCommand cmd = new SqlCommand(spName, con))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    if (parameters != null) cmd.Parameters.AddRange(parameters);
+                    using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+                        da.Fill(dt);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            return dt;
+        }
+
+        /// <summary>Runs INSERT/UPDATE/DELETE stored procedure. Returns affected rows (-1 on error).</summary>
+        public static int ExecuteNonQuery(string spName, params SqlParameter[] parameters)
+        {
+            try
+            {
+                using (SqlConnection con = new SqlConnection(connStr))
+                using (SqlCommand cmd = new SqlCommand(spName, con))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    if (parameters != null) cmd.Parameters.AddRange(parameters);
+                    con.Open();
+                    return cmd.ExecuteNonQuery();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return -1;
+            }
+        }
+    }
+}

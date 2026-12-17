@@ -1,0 +1,79 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace PayrollManagementSystem_GUI
+{
+    public class frmDesignation : Form
+    {
+        private TextBox txtTitle, txtSalary, txtSearch;
+        private DataGridView grid;
+        private int selectedId = 0;
+
+        public frmDesignation()
+        {
+            Text = "Designation Management";
+            Size = new Size(700, 540);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            txtTitle = Ui.Text(this, "Title", 20);
+            txtSalary = Ui.Text(this, "Base Salary", 55);
+            Ui.Button(this, "Add", 20, 95, (s, e) => Save(true));
+            Ui.Button(this, "Update", 120, 95, (s, e) => Save(false));
+            Ui.Button(this, "Delete", 220, 95, (s, e) => Delete());
+            Ui.Button(this, "Clear", 320, 95, (s, e) => ClearForm());
+
+            txtSearch = new TextBox { Left = 20, Top = 140, Width = 200 };
+            Controls.Add(txtSearch);
+            Ui.Button(this, "Search", 230, 137, (s, e) => grid.DataSource = Db.GetData("sp_SearchDesignations", Db.P("@Keyword", txtSearch.Text.Trim())));
+            Ui.Button(this, "Show All", 330, 137, (s, e) => { txtSearch.Clear(); LoadData(); });
+
+            grid = Ui.Grid(this, 180);
+            grid.CellClick += Grid_CellClick;
+            LoadData();
+        }
+
+        private void LoadData() { grid.DataSource = Db.GetData("sp_GetDesignations"); }
+        private void ClearForm() { txtTitle.Clear(); txtSalary.Clear(); selectedId = 0; }
+
+        private void Grid_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0) return;
+            var row = grid.Rows[e.RowIndex];
+            selectedId = Convert.ToInt32(row.Cells["DesignationID"].Value);
+            txtTitle.Text = row.Cells["Title"].Value.ToString();
+            txtSalary.Text = row.Cells["BaseSalary"].Value.ToString();
+        }
+
+        private bool Valid(out decimal salary)
+        {
+            salary = 0;
+            if (string.IsNullOrWhiteSpace(txtTitle.Text)) { Ui.Warn("Title is required."); return false; }
+            if (!decimal.TryParse(txtSalary.Text, out salary) || salary < 0) { Ui.Warn("Enter a valid base salary (number, 0 or more)."); return false; }
+            return true;
+        }
+
+        private void Save(bool isNew)
+        {
+            if (!Valid(out decimal salary)) return;
+            int r;
+            if (isNew)
+                r = Db.ExecuteNonQuery("sp_InsertDesignation", Db.P("@Title", txtTitle.Text.Trim()), Db.P("@BaseSalary", salary));
+            else
+            {
+                if (selectedId == 0) { Ui.Warn("Select a designation from the grid first."); return; }
+                r = Db.ExecuteNonQuery("sp_UpdateDesignation", Db.P("@DesignationID", selectedId),
+                        Db.P("@Title", txtTitle.Text.Trim()), Db.P("@BaseSalary", salary));
+            }
+            if (r > 0) { Ui.Info(isNew ? "Designation added." : "Designation updated."); ClearForm(); LoadData(); }
+        }
+
+        private void Delete()
+        {
+            if (selectedId == 0) { Ui.Warn("Select a designation from the grid first."); return; }
+            if (!Ui.ConfirmDelete()) return;
+            if (Db.ExecuteNonQuery("sp_DeleteDesignation", Db.P("@DesignationID", selectedId)) > 0)
+            { Ui.Info("Designation deleted."); ClearForm(); LoadData(); }
+        }
+    }
+}
